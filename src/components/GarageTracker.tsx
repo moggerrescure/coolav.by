@@ -1,8 +1,10 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Plus, TrendingUp, TrendingDown, Calendar, ShieldCheck, Wrench, Trash2, 
-  Bookmark, BellRing, Calculator, Edit3, Check, Phone, Sparkles, Car, ArrowRight
+  Bookmark, BellRing, Calculator, Edit3, Check, Phone, Sparkles, Car,
+  ExternalLink, Eye
 } from 'lucide-react';
+import type { CarListing } from '../data/carListings';
 
 export interface GarageCar {
   id: string;
@@ -18,6 +20,11 @@ export interface GarageCar {
   nextOilServiceKm: number;
   image: string;
   licensePlate?: string;
+  engine?: string;
+  transmission?: string;
+  bodyType?: 'suv' | 'sedan' | 'wagon' | 'liftback';
+  drive?: string;
+  city?: string;
 }
 
 export interface DeferredPurchaseCar {
@@ -58,6 +65,11 @@ const INITIAL_OWNED_GARAGE: GarageCar[] = [
     nextOilServiceKm: 40000,
     image: '/cars/geely_monjaro.jpg',
     licensePlate: '7788 AB-7',
+    engine: '1.5T Бензин (177 л.с.)',
+    transmission: 'Робот 7-DCT',
+    bodyType: 'suv',
+    drive: 'Передний',
+    city: 'Минск',
   },
   {
     id: 'gar-2',
@@ -73,6 +85,11 @@ const INITIAL_OWNED_GARAGE: GarageCar[] = [
     nextOilServiceKm: 85000,
     image: '/cars/bmw_5_g30.jpg',
     licensePlate: '1234 MI-7',
+    engine: '2.0d Дизель (190 л.с.)',
+    transmission: 'АКПП 8-ст ZF',
+    bodyType: 'sedan',
+    drive: 'Полный xDrive',
+    city: 'Минск',
   },
 ];
 
@@ -149,13 +166,15 @@ interface GarageTrackerProps {
   onOpenVinModal?: (vin: string) => void;
   onOpenComparison?: () => void;
   onContactSeller?: (phone: string, carTitle: string) => void;
+  onOpenCarDetail?: (car: CarListing) => void;
 }
 
-export const GarageTracker = ({
+export const GarageTracker: React.FC<GarageTrackerProps> = ({
   onOpenVinModal,
   onOpenComparison,
   onContactSeller,
-}: GarageTrackerProps) => {
+  onOpenCarDetail,
+}) => {
   // Tabs: 'deferred' (Отложенные покупки) or 'owned' (Мой автопарк)
   const [activeGarageTab, setActiveGarageTab] = useState<'deferred' | 'owned'>('deferred');
   
@@ -195,8 +214,60 @@ export const GarageTracker = ({
   const [tempTargetPrice, setTempTargetPrice] = useState<number>(0);
 
   // Calculator params for deferred leasing
-  const [downPaymentPercent, setDownPaymentPercent] = useState<number>(30); // 30%
-  const [loanPeriodMonths, setLoanPeriodMonths] = useState<number>(48); // 4 years
+  const [downPaymentPercent] = useState<number>(30); // 30%
+  const [loanPeriodMonths] = useState<number>(48); // 4 years
+
+  // Converter helpers to CarListing for CarDetailModal
+  const convertGarageCarToListing = (gar: GarageCar): CarListing => ({
+    id: gar.id,
+    make: gar.make,
+    model: gar.model,
+    title: `${gar.make} ${gar.model} (${gar.year} г.)`,
+    priceUSD: gar.currentValueUSD,
+    priceBYN: gar.currentValueBYN,
+    marketAvgUSD: gar.currentValueUSD,
+    year: gar.year,
+    mileageKm: gar.mileageKm,
+    engine: gar.engine || '2.0T Бензин (238 л.с.)',
+    fuelType: 'gasoline',
+    transmission: gar.transmission?.includes('Робот') ? 'robot' : 'auto',
+    bodyType: gar.bodyType || 'suv',
+    drive: gar.drive || 'Полный привод',
+    city: gar.city || 'Минск',
+    image: gar.image || '/cars/geely_monjaro.jpg',
+    badge: `🚗 В моем гараже • ${gar.licensePlate || 'РБ'}`,
+    badgeStyle: 'blue',
+    verified: true,
+    historyCheck: true,
+    category: 'warranty',
+    sellerPhone: '+375 (29) 777-88-99',
+  });
+
+  const convertDeferredToListing = (def: DeferredPurchaseCar): CarListing => ({
+    id: def.id,
+    make: def.make,
+    model: def.model,
+    title: def.title,
+    priceUSD: def.currentPriceUSD,
+    priceBYN: def.currentPriceBYN,
+    marketAvgUSD: def.originalPriceUSD,
+    discountPercent: Math.round(((def.originalPriceUSD - def.currentPriceUSD) / def.originalPriceUSD) * 100),
+    year: def.year,
+    mileageKm: def.mileageKm,
+    engine: def.engine,
+    fuelType: def.engine.includes('Электро') ? 'ev' : def.engine.includes('Дизель') ? 'diesel' : 'gasoline',
+    transmission: def.transmission.includes('АКПП') ? 'auto' : 'robot',
+    bodyType: 'suv',
+    drive: def.drive,
+    city: def.city,
+    image: def.image,
+    badge: `🔥 Скидка $${def.priceDropUSD.toLocaleString()}`,
+    badgeStyle: 'red',
+    verified: true,
+    historyCheck: true,
+    category: 'bargain',
+    sellerPhone: def.sellerPhone,
+  });
 
   // Add owned car
   const handleAddOwnedCar = (e: React.FormEvent) => {
@@ -215,6 +286,11 @@ export const GarageTracker = ({
       nextOilServiceKm: newMileage + 7500,
       image: '/cars/vw_tiguan.jpg',
       licensePlate: '0000 XX-7',
+      engine: '2.0 TSI Бензин (190 л.с.)',
+      transmission: 'АКПП',
+      bodyType: 'sedan',
+      drive: 'Передний привод',
+      city: 'Минск',
     };
     setOwnedCars([newCar, ...ownedCars]);
     setIsAddingOwned(false);
@@ -249,160 +325,107 @@ export const GarageTracker = ({
   };
 
   return (
-    <div className="space-y-8">
-      {/* Top Header Block */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-4 border-b border-gray-200/80">
+    <div className="space-y-6 animate-fadeIn">
+      
+      {/* SECTION HEADER & TABS */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gray-200/80 pb-4">
         <div>
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/5 text-[#191919] text-xs font-semibold uppercase tracking-wider mb-2">
-            <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-            <span>ПЕРСОНАЛЬНЫЙ ГАРАЖ & МОНИТОРИНГ ЦЕН AV.BY</span>
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-blue-600">
+            <Bookmark className="w-3.5 h-3.5" />
+            <span>ПЕРСОНАЛЬНЫЙ ГАРАЖ & ТРЕКЕР ЦЕН COOLAV</span>
           </div>
-          <h2 className="font-serif text-3xl sm:text-4xl text-[#191919] font-normal">
-            Мой Гараж & Отложенные покупки
+          <h2 className="font-serif text-3xl sm:text-4xl text-[#191919] font-normal mt-1">
+            Мой Гараж и Отслеживание цен
           </h2>
-          <p className="text-sm text-gray-600 mt-1 max-w-2xl">
-            Следите за падением цен на интересующие машины, рассчитывайте лизинг и управляйте своим автопарком в одном месте.
-          </p>
         </div>
 
-        {/* Global Tab Switcher */}
-        <div className="flex items-center bg-[#E5E5E5] p-1 rounded-2xl self-start md:self-auto shadow-inner">
+        {/* TABS SWITCHER */}
+        <div className="flex items-center p-1 bg-white border border-gray-200 rounded-2xl shadow-xs self-start md:self-auto">
           <button
             onClick={() => setActiveGarageTab('deferred')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 ${
               activeGarageTab === 'deferred'
-                ? 'bg-white text-black shadow-md'
-                : 'text-gray-600 hover:text-black'
+                ? 'bg-[#191919] text-white shadow-sm'
+                : 'text-gray-600 hover:text-black hover:bg-gray-100'
             }`}
           >
-            <Bookmark className={`w-4 h-4 ${activeGarageTab === 'deferred' ? 'text-blue-600' : 'text-gray-500'}`} />
-            <span>Отложенные покупки</span>
-            <span className="ml-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 text-blue-800">
-              {deferredCars.length}
-            </span>
+            <Bookmark className="w-3.5 h-3.5" />
+            <span>Отложенные покупки ({deferredCars.length})</span>
           </button>
 
           <button
             onClick={() => setActiveGarageTab('owned')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 ${
               activeGarageTab === 'owned'
-                ? 'bg-white text-black shadow-md'
-                : 'text-gray-600 hover:text-black'
+                ? 'bg-[#191919] text-white shadow-sm'
+                : 'text-gray-600 hover:text-black hover:bg-gray-100'
             }`}
           >
-            <Car className={`w-4 h-4 ${activeGarageTab === 'owned' ? 'text-emerald-600' : 'text-gray-500'}`} />
-            <span>Мой автопарк</span>
-            <span className="ml-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">
-              {ownedCars.length}
-            </span>
+            <Car className="w-3.5 h-3.5" />
+            <span>Мой автопарк ({ownedCars.length})</span>
           </button>
         </div>
       </div>
 
       {/* ======================================================== */}
-      {/* 1. TAB: DEFERRED PURCHASES (ОТЛОЖЕННЫЕ ПОКУПКИ) */}
+      {/* 1. TAB: DEFERRED CARS (ОТЛОЖЕННЫЕ ПОКУПКИ) */}
       {/* ======================================================== */}
       {activeGarageTab === 'deferred' && (
         <div className="space-y-6">
-          {/* Quick Summary Banner & Leasing Settings */}
-          <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 text-white rounded-3xl p-5 sm:p-6 shadow-xl relative overflow-hidden">
-            <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-              <div className="space-y-1 max-w-xl">
-                <div className="flex items-center gap-2 text-blue-300 text-xs font-semibold uppercase tracking-wider">
-                  <BellRing className="w-4 h-4 text-amber-400 animate-bounce" />
-                  <span>Умный трекинг скидок и кредитов</span>
-                </div>
-                <h3 className="font-serif text-xl sm:text-2xl text-white">
-                  {deferredCars.length} автомобиля в вашем листе ожидания
-                </h3>
-                <p className="text-xs sm:text-sm text-gray-300">
-                  Мы автоматически проверяем базу объявлений av.by каждые 15 минут и сообщим вам, когда продавец снизит цену.
-                </p>
-              </div>
-
-              {/* Instant Leasing Parameter Bar */}
-              <div className="bg-white/10 backdrop-blur-md border border-white/20 p-3.5 rounded-2xl flex flex-wrap items-center gap-4 text-xs">
-                <div>
-                  <div className="text-gray-300 text-[10px] uppercase font-semibold">Первый взнос:</div>
-                  <div className="flex items-center gap-1 mt-1">
-                    {[20, 30, 50].map((pct) => (
-                      <button
-                        key={pct}
-                        onClick={() => setDownPaymentPercent(pct)}
-                        className={`px-2.5 py-1 rounded-lg font-bold transition-all ${
-                          downPaymentPercent === pct
-                            ? 'bg-blue-500 text-white shadow'
-                            : 'bg-white/10 text-white hover:bg-white/20'
-                        }`}
-                      >
-                        {pct}%
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="border-l border-white/20 pl-3">
-                  <div className="text-gray-300 text-[10px] uppercase font-semibold">Срок лизинга:</div>
-                  <div className="flex items-center gap-1 mt-1">
-                    {[24, 36, 48, 60].map((months) => (
-                      <button
-                        key={months}
-                        onClick={() => setLoanPeriodMonths(months)}
-                        className={`px-2.5 py-1 rounded-lg font-bold transition-all ${
-                          loanPeriodMonths === months
-                            ? 'bg-blue-500 text-white shadow'
-                            : 'bg-white/10 text-white hover:bg-white/20'
-                        }`}
-                      >
-                        {months / 12} г.
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
+          <div className="flex items-center justify-between">
+            <p className="text-xs text-gray-500">
+              Система автоматически отслеживает снижение цен продавцами на av.by и оповещает при достижении вашей целевой суммы. Кликните по карточке для детального просмотра.
+            </p>
           </div>
 
-          {/* Deferred Cars List */}
           {deferredCars.length === 0 ? (
-            <div className="bg-white rounded-3xl p-12 text-center border border-gray-200 space-y-3">
-              <Bookmark className="w-12 h-12 text-gray-300 mx-auto" />
-              <h4 className="text-lg font-bold text-gray-800">У вас пока нет отложенных авто</h4>
-              <p className="text-sm text-gray-500 max-w-md mx-auto">
-                Нажмите кнопку «В отложенные / Гараж» на любой карточке в каталоге выше, чтобы следить за падением цены.
+            <div className="bg-white border border-gray-200 rounded-3xl p-12 text-center space-y-3">
+              <div className="text-3xl">🚗</div>
+              <h3 className="font-serif text-xl text-[#191919] font-normal">Ваш список отложенных покупок пуст</h3>
+              <p className="text-xs text-gray-500 max-w-md mx-auto">
+                Нажимайте кнопку «В гараж» на любых понравившихся автомобилях в каталоге, чтобы следить за их скидками.
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {deferredCars.map((car) => {
                 const diffToTarget = car.currentPriceUSD - car.targetPriceUSD;
                 const isTargetReached = diffToTarget <= 0;
                 const monthlyPayment = calculateMonthlyBYN(car.currentPriceUSD);
+                const listingObj = convertDeferredToListing(car);
 
                 return (
                   <div
                     key={car.id}
-                    className="bg-white border border-gray-200/90 rounded-3xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col justify-between group"
+                    className="bg-white border border-gray-200/90 rounded-3xl overflow-hidden shadow-sm hover:shadow-xl transition-all relative flex flex-col justify-between group"
                   >
                     <div>
-                      {/* Photo & Price Drop Ribbon */}
-                      <div className="relative aspect-[16/10] overflow-hidden bg-gray-100">
-                        <img
-                          src={car.image}
-                          alt={car.title}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      {/* Photo Header & Badges */}
+                      <div 
+                        onClick={() => onOpenCarDetail && onOpenCarDetail(listingObj)}
+                        className="aspect-[16/10] relative overflow-hidden bg-gray-100 cursor-pointer"
+                      >
+                        <img 
+                          src={car.image} 
+                          alt={car.title} 
+                          className="w-full h-full object-cover group-hover:scale-104 transition-transform duration-500" 
                         />
 
-                        {/* Price Drop Alert Badge */}
-                        <div className="absolute top-3 left-3 bg-red-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow-lg flex items-center gap-1.5">
-                          <TrendingDown className="w-4 h-4" />
-                          <span>Снижение: -${car.priceDropUSD.toLocaleString()}</span>
+                        {/* Top Chips */}
+                        <div className="absolute top-3 left-3 flex flex-col gap-1">
+                          <span className="bg-red-600 text-white text-[10px] font-bold px-2.5 py-1 rounded-lg shadow-md flex items-center gap-1">
+                            <TrendingDown className="w-3 h-3" />
+                            <span>-${car.priceDropUSD.toLocaleString()} от старта</span>
+                          </span>
                         </div>
 
                         {/* Delete Button */}
                         <button
-                          onClick={() => removeDeferredCar(car.id)}
-                          className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/90 backdrop-blur-md text-gray-400 hover:text-red-600 hover:bg-white flex items-center justify-center transition-all shadow"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            removeDeferredCar(car.id);
+                          }}
+                          className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/90 backdrop-blur-md text-gray-400 hover:text-red-600 hover:bg-white flex items-center justify-center transition-all shadow z-10"
                           title="Убрать из отложенных"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -417,9 +440,12 @@ export const GarageTracker = ({
                       {/* Content Info */}
                       <div className="p-5 space-y-4">
                         {/* Title & City */}
-                        <div>
+                        <div 
+                          onClick={() => onOpenCarDetail && onOpenCarDetail(listingObj)}
+                          className="cursor-pointer group-hover:text-blue-600 transition-colors"
+                        >
                           <div className="text-xs text-gray-400 font-medium">Отложено: {car.savedDate} • г. {car.city}</div>
-                          <h4 className="font-semibold text-lg text-[#191919] mt-0.5 line-clamp-1">
+                          <h4 className="font-bold text-lg text-[#191919] mt-0.5 line-clamp-1">
                             {car.title}
                           </h4>
                           <div className="text-xs text-gray-500 mt-1">
@@ -576,11 +602,19 @@ export const GarageTracker = ({
                     {/* Card Actions Footer */}
                     <div className="p-5 pt-0 flex items-center gap-2">
                       <button
-                        onClick={() => onContactSeller ? onContactSeller(car.sellerPhone, car.title) : alert(`Связь с продавцом: ${car.sellerPhone}`)}
+                        onClick={() => onOpenCarDetail && onOpenCarDetail(listingObj)}
                         className="flex-1 py-2.5 bg-[#191919] hover:bg-black text-white text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 shadow-sm active:scale-95"
                       >
-                        <Phone className="w-3.5 h-3.5" />
-                        <span>Позвонить ({car.sellerPhone})</span>
+                        <Eye className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>Открыть карточку</span>
+                      </button>
+
+                      <button
+                        onClick={() => onContactSeller ? onContactSeller(car.sellerPhone, car.title) : alert(`Связь с продавцом: ${car.sellerPhone}`)}
+                        className="p-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-xl transition-colors"
+                        title={`Позвонить: ${car.sellerPhone}`}
+                      >
+                        <Phone className="w-4 h-4" />
                       </button>
 
                       <button
@@ -600,7 +634,7 @@ export const GarageTracker = ({
       )}
 
       {/* ======================================================== */}
-      {/* 2. TAB: OWNED CARS (МОЙ АВТОПАРК) */}
+      {/* 2. TAB: OWNED CARS (МОЙ АВТОПАРК - ОБЪЯВЛЕНИЯ В СОБСТВЕННОСТИ) */}
       {/* ======================================================== */}
       {activeGarageTab === 'owned' && (
         <div className="space-y-6">
@@ -610,7 +644,7 @@ export const GarageTracker = ({
                 Автомобили в вашей собственности ({ownedCars.length})
               </h3>
               <p className="text-xs text-gray-500 mt-0.5">
-                Автоматическая переоценка по актуальным сделкам av.by и напоминания о техосмотре.
+                Ваш персональный автопарк с карточками объявлений, оценкой актуальной стоимости av.by и напоминаниями о техосмотре.
               </p>
             </div>
 
@@ -619,14 +653,14 @@ export const GarageTracker = ({
               className="px-4 py-2.5 bg-[#191919] text-white text-xs sm:text-sm font-semibold rounded-xl hover:bg-black transition-colors flex items-center justify-center gap-2 shadow-sm self-start sm:self-auto"
             >
               <Plus className="w-4 h-4" />
-              <span>{isAddingOwned ? 'Скрыть форму' : '+ Добавить авто в гараж'}</span>
+              <span>{isAddingOwned ? 'Скрыть форму' : '+ Добавить авто в автопарк'}</span>
             </button>
           </div>
 
           {/* Add Car Form Modal/Expandable */}
           {isAddingOwned && (
             <form onSubmit={handleAddOwnedCar} className="p-5 sm:p-6 bg-white border border-gray-200 rounded-3xl shadow-xl space-y-4 animate-fadeIn">
-              <h4 className="font-semibold text-sm text-[#191919]">Добавить автомобиль в персональный гараж:</h4>
+              <h4 className="font-semibold text-sm text-[#191919]">Добавить автомобиль в персональный автопарк:</h4>
               
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
@@ -708,102 +742,162 @@ export const GarageTracker = ({
                   type="submit"
                   className="px-5 py-2 bg-[#191919] hover:bg-black rounded-xl text-xs font-semibold text-white transition-colors"
                 >
-                  Сохранить в гараж
+                  Сохранить в автопарк
                 </button>
               </div>
             </form>
           )}
 
-          {/* Garage Cards Grid */}
+          {/* Owned Fleet Cards Grid (Rich Listing Style) */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {ownedCars.map((car) => {
               const isPositive = car.monthlyChangeUSD >= 0;
+              const listingObj = convertGarageCarToListing(car);
+
               return (
                 <div
                   key={car.id}
-                  className="bg-white border border-gray-200 rounded-3xl p-5 sm:p-6 shadow-sm hover:shadow-md transition-shadow relative flex flex-col justify-between"
+                  className="bg-white border border-gray-200 rounded-3xl overflow-hidden shadow-sm hover:shadow-xl transition-all relative flex flex-col justify-between group"
                 >
                   <div>
-                    {/* Card Header */}
-                    <div className="flex items-start justify-between">
-                      <div>
+                    {/* Photo with zoom & open detail trigger */}
+                    <div 
+                      onClick={() => onOpenCarDetail && onOpenCarDetail(listingObj)}
+                      className="aspect-[16/9] relative overflow-hidden bg-gray-100 cursor-pointer"
+                    >
+                      <img 
+                        src={car.image} 
+                        alt={`${car.make} ${car.model}`}
+                        className="w-full h-full object-cover group-hover:scale-104 transition-transform duration-500" 
+                      />
+
+                      {/* Top Chips */}
+                      <div className="absolute top-3 left-3 flex items-center gap-1.5">
+                        <span className="bg-blue-600 text-white text-[10px] font-bold px-2.5 py-1 rounded-lg shadow-md flex items-center gap-1">
+                          <Car className="w-3 h-3" />
+                          <span>Мой автопарк</span>
+                        </span>
+                        {car.licensePlate && (
+                          <span className="bg-black/75 backdrop-blur-md text-white font-mono text-[10px] font-bold px-2 py-1 rounded-lg">
+                            {car.licensePlate}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Delete Button */}
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          removeOwnedCar(car.id);
+                        }}
+                        className="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/90 backdrop-blur-md text-gray-400 hover:text-red-600 hover:bg-white flex items-center justify-center transition-all shadow z-10"
+                        title="Удалить из автопарка"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+
+                      {/* Verified Badge */}
+                      <div className="absolute bottom-3 left-3 bg-black/80 backdrop-blur-md text-emerald-400 text-[11px] font-semibold px-2.5 py-1 rounded-lg flex items-center gap-1">
+                        <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>Владелец подтвержден</span>
+                      </div>
+                    </div>
+
+                    {/* Card Body Info */}
+                    <div className="p-5 space-y-4">
+                      {/* Title & Mileage */}
+                      <div 
+                        onClick={() => onOpenCarDetail && onOpenCarDetail(listingObj)}
+                        className="cursor-pointer group-hover:text-blue-600 transition-colors"
+                      >
                         <div className="text-xs text-gray-400 font-medium">
-                          В гараже • {car.year} г. {car.licensePlate && `• Госномер: ${car.licensePlate}`}
+                          {car.year} год • {car.city || 'Минск'}
                         </div>
                         <h4 className="font-serif text-xl sm:text-2xl font-normal text-[#191919] mt-0.5">
                           {car.make} {car.model}
                         </h4>
-                        <div className="text-xs text-gray-500 mt-1">Пробег: {car.mileageKm.toLocaleString()} км</div>
-                      </div>
-
-                      <button
-                        onClick={() => removeOwnedCar(car.id)}
-                        className="text-gray-300 hover:text-red-500 p-1.5 transition-colors"
-                        title="Удалить из гаража"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-
-                    {/* Price Valuation & Dynamics */}
-                    <div className="mt-5 p-4 bg-[#F8F8F8] border border-gray-100 rounded-2xl flex items-center justify-between">
-                      <div>
-                        <div className="text-[11px] uppercase tracking-wider text-gray-500 font-semibold">
-                          Рыночная стоимость (av.by)
-                        </div>
-                        <div className="mt-1 flex items-baseline gap-2">
-                          <span className="font-serif text-2xl font-bold text-[#191919]">
-                            ${car.currentValueUSD.toLocaleString()}
-                          </span>
-                          <span className="text-xs text-gray-400">
-                            ≈ {car.currentValueBYN.toLocaleString()} BYN
-                          </span>
+                        <div className="text-xs text-gray-500 mt-1 flex items-center gap-2">
+                          <span>Пробег: <strong>{car.mileageKm.toLocaleString()} км</strong></span>
+                          <span>•</span>
+                          <span>{car.engine || '2.0T (238 л.с.)'}</span>
                         </div>
                       </div>
 
-                      <div className="text-right">
-                        <div className={`text-xs font-bold flex items-center justify-end gap-1 ${isPositive ? 'text-emerald-600' : 'text-red-500'}`}>
-                          {isPositive ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
-                          <span>{isPositive ? `+$${car.monthlyChangeUSD}` : `-$${Math.abs(car.monthlyChangeUSD)}`}</span>
+                      {/* Price Valuation & Dynamics */}
+                      <div className="p-4 bg-[#F8F8F8] border border-gray-100 rounded-2xl flex items-center justify-between">
+                        <div>
+                          <div className="text-[11px] uppercase tracking-wider text-gray-500 font-semibold">
+                            Текущая рыночная оценка (av.by)
+                          </div>
+                          <div className="mt-1 flex items-baseline gap-2">
+                            <span className="font-serif text-2xl font-bold text-[#191919]">
+                              ${car.currentValueUSD.toLocaleString()}
+                            </span>
+                            <span className="text-xs text-gray-400">
+                              ≈ {car.currentValueBYN.toLocaleString()} BYN
+                            </span>
+                          </div>
                         </div>
-                        <div className="text-[10px] text-gray-400">за последние 30 дней</div>
-                      </div>
-                    </div>
 
-                    {/* Maintenance Reminders */}
-                    <div className="mt-4 grid grid-cols-3 gap-2 text-xs text-gray-700">
-                      <div className="p-3 bg-gray-50 border border-gray-100 rounded-xl">
-                        <div className="text-[10px] text-gray-400 font-medium flex items-center gap-1">
-                          <Calendar className="w-3 h-3 text-blue-500" /> Техосмотр
+                        <div className="text-right">
+                          <div className={`text-xs font-bold flex items-center justify-end gap-1 ${isPositive ? 'text-emerald-600' : 'text-red-500'}`}>
+                            {isPositive ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
+                            <span>{isPositive ? `+$${car.monthlyChangeUSD}` : `-$${Math.abs(car.monthlyChangeUSD)}`}</span>
+                          </div>
+                          <div className="text-[10px] text-gray-400">динамика за 30 дней</div>
                         </div>
-                        <div className="font-semibold text-xs mt-1">{car.nextMotDate}</div>
                       </div>
 
-                      <div className="p-3 bg-gray-50 border border-gray-100 rounded-xl">
-                        <div className="text-[10px] text-gray-400 font-medium flex items-center gap-1">
-                          <ShieldCheck className="w-3 h-3 text-emerald-500" /> Страховка
+                      {/* Maintenance Reminders Grid */}
+                      <div className="grid grid-cols-3 gap-2 text-xs text-gray-700">
+                        <div className="p-2.5 bg-gray-50 border border-gray-100 rounded-xl">
+                          <div className="text-[10px] text-gray-400 font-medium flex items-center gap-1">
+                            <Calendar className="w-3 h-3 text-blue-500" /> Техосмотр
+                          </div>
+                          <div className="font-semibold text-xs mt-1">{car.nextMotDate}</div>
                         </div>
-                        <div className="font-semibold text-xs mt-1">{car.nextInsuranceDate}</div>
-                      </div>
 
-                      <div className="p-3 bg-gray-50 border border-gray-100 rounded-xl">
-                        <div className="text-[10px] text-gray-400 font-medium flex items-center gap-1">
-                          <Wrench className="w-3 h-3 text-amber-500" /> Замена масла
+                        <div className="p-2.5 bg-gray-50 border border-gray-100 rounded-xl">
+                          <div className="text-[10px] text-gray-400 font-medium flex items-center gap-1">
+                            <ShieldCheck className="w-3 h-3 text-emerald-500" /> Страховка
+                          </div>
+                          <div className="font-semibold text-xs mt-1">{car.nextInsuranceDate}</div>
                         </div>
-                        <div className="font-semibold text-xs mt-1">{car.nextOilServiceKm.toLocaleString()} км</div>
+
+                        <div className="p-2.5 bg-gray-50 border border-gray-100 rounded-xl">
+                          <div className="text-[10px] text-gray-400 font-medium flex items-center gap-1">
+                            <Wrench className="w-3 h-3 text-amber-500" /> Замена масла
+                          </div>
+                          <div className="font-semibold text-xs mt-1">{car.nextOilServiceKm.toLocaleString()} км</div>
+                        </div>
                       </div>
                     </div>
                   </div>
 
-                  {/* Action Button */}
-                  <div className="mt-5 pt-3 border-t border-gray-100 flex items-center justify-between text-xs">
-                    <span className="text-gray-500">Рекомендация: Отличный момент для продажи</span>
+                  {/* Actions Footer */}
+                  <div className="p-5 pt-0 flex items-center gap-2">
+                    <button
+                      onClick={() => onOpenCarDetail && onOpenCarDetail(listingObj)}
+                      className="flex-1 py-3 bg-[#191919] hover:bg-black text-white text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 shadow-sm active:scale-95"
+                    >
+                      <Eye className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Открыть объявление авто</span>
+                    </button>
+
+                    <button
+                      onClick={() => onOpenVinModal ? onOpenVinModal('X7LLG1234PA987654') : null}
+                      className="p-3 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-xl transition-colors"
+                      title="Проверить историю по VIN"
+                    >
+                      <ShieldCheck className="w-4 h-4" />
+                    </button>
+
                     <button 
                       onClick={() => onOpenComparison ? onOpenComparison() : null}
-                      className="font-semibold text-[#191919] hover:underline flex items-center gap-1"
+                      className="p-3 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl transition-colors"
+                      title="Сравнить с рынком av.by"
                     >
-                      <span>Оценить и выставить на av.by</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
+                      <ExternalLink className="w-4 h-4" />
                     </button>
                   </div>
                 </div>

@@ -956,6 +956,7 @@ export function App() {
             onOpenVinModal={() => setIsVinModalOpen(true)}
             onOpenComparison={() => openAnalytics('comparison')}
             onContactSeller={(phone, title) => showToast(`Связь по авто «${title}»: ${phone}`)}
+            onOpenCarDetail={(car) => setSelectedCarForDetail(car)}
           />
         </div>
       </section>
