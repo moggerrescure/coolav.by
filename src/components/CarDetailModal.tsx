@@ -15,7 +15,8 @@ import {
   Check, 
   Sparkles,
   Share2,
-  Car
+  Car,
+  MessageCircle
 } from 'lucide-react';
 import type { CarListing } from '../data/carListings';
 import { formatUSD, formatBYN, convertUsdToByn, calculateMonthlyLeaseBYN } from '../utils/currency';
@@ -31,6 +32,7 @@ interface CarDetailModalProps {
   onOpenComparison: (carId: string) => void;
   onOpenVinCheck: (vin?: string) => void;
   onShowToast: (msg: string) => void;
+  onStartChat: (car: CarListing) => void;
 }
 
 export const CarDetailModal: React.FC<CarDetailModalProps> = ({
@@ -44,6 +46,7 @@ export const CarDetailModal: React.FC<CarDetailModalProps> = ({
   onOpenComparison,
   onOpenVinCheck,
   onShowToast,
+  onStartChat,
 }) => {
   // Gallery perspective state
   const [activeImageIndex, setActiveImageIndex] = useState(0);
@@ -88,7 +91,8 @@ export const CarDetailModal: React.FC<CarDetailModalProps> = ({
   ];
 
   const handleShare = () => {
-    navigator.clipboard?.writeText(window.location.href);
+    const url = `${window.location.origin}${window.location.pathname}#ad/${car.id}`;
+    navigator.clipboard?.writeText(url);
     onShowToast('🔗 Ссылка на объявление скопирована в буфер обмена!');
   };
 
@@ -237,6 +241,14 @@ export const CarDetailModal: React.FC<CarDetailModalProps> = ({
                   <Phone className="w-4 h-4" />
                   <span>Позвонить: {car.sellerPhone}</span>
                 </a>
+                <button
+                  type="button"
+                  onClick={() => onStartChat(car)}
+                  className="w-full py-3 bg-white text-[#191919] font-bold text-sm rounded-xl transition-all flex items-center justify-center gap-2 border border-white/30"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>Написать в чат</span>
+                </button>
               </div>
 
               {/* Action Buttons: Garage, Favorite, Compare */}
@@ -399,10 +411,10 @@ export const CarDetailModal: React.FC<CarDetailModalProps> = ({
             <div className="space-y-1">
               <div className="font-bold text-sm text-emerald-400 flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4" />
-                <span>Юридический отчет CoolAV • Базы ГАИ Беларуси</span>
+                <span>Проверка VIN</span>
               </div>
               <p className="text-xs text-white/80">
-                VIN проверен: ограничений на регистрацию нет, 0 ДТП по страховым компаниям РБ, без залогов.
+                Официальные базы ГАИ пока не подключены. Запрос уйдёт на сервер и вернёт «недоступна», без фейковых 0 ДТП.
               </p>
             </div>
             <button

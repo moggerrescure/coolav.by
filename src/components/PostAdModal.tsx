@@ -227,10 +227,12 @@ export const PostAdModal: React.FC<PostAdModalProps> = ({
       image: selectedImage,
       badge: badgeLabel,
       badgeStyle: badgeCategory === 'bargain' ? 'red' : badgeCategory === 'warranty' ? 'blue' : badgeCategory === 'premium' ? 'purple' : 'emerald',
-      verified: true,
-      historyCheck: true,
+      verified: false,
+      historyCheck: false,
       category: badgeCategory,
       sellerPhone: sellerPhone || '+375 (29) 123-45-67',
+      sellerId: '',
+      sellerName: sellerName || 'Продавец',
     };
 
     onListingCreated(newListing);

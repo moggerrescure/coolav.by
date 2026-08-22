@@ -22,6 +22,10 @@ export interface CarListing {
   historyCheck: boolean;
   category: 'all' | 'bargain' | 'ev' | 'europe' | 'warranty' | 'premium';
   sellerPhone: string;
+  sellerId: string;
+  sellerName?: string;
+  isDemo?: boolean;
+  description?: string;
   acceleration0100?: number;
   monthlyCostUSD?: number;
   liquidityDays?: number;
@@ -52,6 +56,8 @@ export const LIVE_CAR_LISTINGS: CarListing[] = [
     historyCheck: true,
     category: 'warranty',
     sellerPhone: '+375 (29) 612-34-56',
+    sellerId: 'demo-seller-list-1',
+    sellerName: 'Алексей, Минск',
     acceleration0100: 7.7,
     monthlyCostUSD: 190,
     liquidityDays: 13,
@@ -80,6 +86,8 @@ export const LIVE_CAR_LISTINGS: CarListing[] = [
     historyCheck: true,
     category: 'europe',
     sellerPhone: '+375 (33) 987-65-43',
+    sellerId: 'demo-seller-list-2',
+    sellerName: 'Игорь, Минск',
     acceleration0100: 7.5,
     monthlyCostUSD: 230,
     liquidityDays: 19,
@@ -108,6 +116,8 @@ export const LIVE_CAR_LISTINGS: CarListing[] = [
     historyCheck: true,
     category: 'bargain',
     sellerPhone: '+375 (29) 345-67-89',
+    sellerId: 'demo-seller-list-3',
+    sellerName: 'Ольга, Брест',
     acceleration0100: 7.7,
     monthlyCostUSD: 175,
     liquidityDays: 12,
@@ -136,6 +146,8 @@ export const LIVE_CAR_LISTINGS: CarListing[] = [
     historyCheck: true,
     category: 'ev',
     sellerPhone: '+375 (25) 555-12-89',
+    sellerId: 'demo-seller-list-4',
+    sellerName: 'Павел, Гродно',
     acceleration0100: 4.4,
     monthlyCostUSD: 85,
     liquidityDays: 18,
@@ -164,6 +176,8 @@ export const LIVE_CAR_LISTINGS: CarListing[] = [
     historyCheck: true,
     category: 'premium',
     sellerPhone: '+375 (29) 700-11-22',
+    sellerId: 'demo-seller-list-5',
+    sellerName: 'Мария, Минск',
     acceleration0100: 5.3,
     monthlyCostUSD: 140,
     liquidityDays: 15,
@@ -192,6 +206,8 @@ export const LIVE_CAR_LISTINGS: CarListing[] = [
     historyCheck: true,
     category: 'premium',
     sellerPhone: '+375 (44) 765-43-21',
+    sellerId: 'demo-seller-list-6',
+    sellerName: 'Дмитрий, Минск',
     acceleration0100: 6.5,
     monthlyCostUSD: 280,
     liquidityDays: 22,
@@ -220,6 +236,8 @@ export const LIVE_CAR_LISTINGS: CarListing[] = [
     historyCheck: true,
     category: 'warranty',
     sellerPhone: '+375 (29) 111-22-33',
+    sellerId: 'demo-seller-list-7',
+    sellerName: 'Сергей, Гомель',
     acceleration0100: 7.9,
     monthlyCostUSD: 145,
     liquidityDays: 9,
@@ -248,6 +266,8 @@ export const LIVE_CAR_LISTINGS: CarListing[] = [
     historyCheck: true,
     category: 'europe',
     sellerPhone: '+375 (33) 444-55-66',
+    sellerId: 'demo-seller-list-8',
+    sellerName: 'Анна, Витебск',
     acceleration0100: 8.7,
     monthlyCostUSD: 160,
     liquidityDays: 14,

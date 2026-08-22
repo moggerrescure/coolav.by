@@ -1,12 +1,16 @@
 import { useState, useMemo, useEffect } from 'react';
 import { ArrowRight, Scale, Sparkles, Phone, Search, ShieldCheck } from 'lucide-react';
 import { LIVE_CAR_LISTINGS } from '../data/carListings';
+import type { CarListing } from '../data/carListings';
+import { valuateFromComps } from '../lib/autora/valuate';
+import { getUsdToBynRate } from '../utils/currency';
 import { AdPickerModal } from './AdPickerModal';
 
 interface AutoAnalyticsModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialTab?: 'valuation' | 'comparison' | 'market';
+  listings?: CarListing[];
 }
 
 export interface DetailedCarData {
@@ -306,6 +310,7 @@ export const AutoAnalyticsModal = ({
   isOpen,
   onClose,
   initialTab = 'valuation',
+  listings = LIVE_CAR_LISTINGS,
 }: AutoAnalyticsModalProps) => {
   const [activeTab, setActiveTab] = useState<'valuation' | 'comparison' | 'market'>(initialTab);
 
@@ -342,44 +347,41 @@ export const AutoAnalyticsModal = ({
   const [pickerSlot, setPickerSlot] = useState<1 | 2 | null>(null);
 
   const slot1Ad = useMemo(() => {
-    return LIVE_CAR_LISTINGS.find(c => c.id === compSlot1) || LIVE_CAR_LISTINGS[0];
-  }, [compSlot1]);
+    return listings.find(c => c.id === compSlot1) || listings[0];
+  }, [compSlot1, listings]);
 
   const slot2Ad = useMemo(() => {
-    return LIVE_CAR_LISTINGS.find(c => c.id === compSlot2) || LIVE_CAR_LISTINGS[1];
-  }, [compSlot2]);
+    return listings.find(c => c.id === compSlot2) || listings[1] || listings[0];
+  }, [compSlot2, listings]);
 
-  // Calculate live valuation
   const valuation = useMemo(() => {
-    let base = 30000;
-    if (selectedMake === 'Geely') base = 33000;
-    if (selectedMake === 'BMW') base = 37000;
-    if (selectedMake === 'Volkswagen') base = 26000;
-    if (selectedMake === 'Mercedes-Benz') base = 39000;
-    if (selectedMake === 'Tesla') base = 35000;
-    if (selectedMake === 'Audi') base = 38000;
-    if (selectedMake === 'Toyota') base = 32000;
-    if (selectedMake === 'Li Auto') base = 44000;
-
-    const yearDiff = 2026 - selectedYear;
-    const yearFactor = Math.max(0.4, 1 - yearDiff * 0.075);
-    const mileageFactor = Math.max(0.65, 1 - (mileage / 100000) * 0.12);
-    const conditionFactor = condition === 'excellent' ? 1.06 : condition === 'good' ? 1.0 : 0.92;
-
-    const fairValue = Math.round(base * yearFactor * mileageFactor * conditionFactor);
-    const minVal = Math.round(fairValue * 0.93);
-    const maxVal = Math.round(fairValue * 1.07);
-    const bynRate = 3.28;
-
+    const comps = listings.filter((car) => {
+      if (selectedMake !== 'all' && car.make !== selectedMake) return false;
+      return Math.abs(car.year - selectedYear) <= 1;
+    });
+    const result = valuateFromComps(comps.map((car) => ({ priceBYN: car.priceBYN })));
+    const rate = getUsdToBynRate();
+    if (!result.ok) {
+      return {
+        fairUSD: 0,
+        fairBYN: 0,
+        minUSD: 0,
+        maxUSD: 0,
+        daysToSell: 0,
+        liquidityScore: 'Мало живых объявлений для оценки',
+      };
+    }
+    const fairBYN = result.medianBYN;
+    const fairUSD = Math.round(fairBYN / rate);
     return {
-      fairUSD: fairValue,
-      fairBYN: Math.round(fairValue * bynRate),
-      minUSD: minVal,
-      maxUSD: maxVal,
-      daysToSell: Math.max(7, Math.round(24 - (condition === 'excellent' ? 6 : 0) + yearDiff * 2)),
-      liquidityScore: condition === 'excellent' ? 'Высокая (96%)' : 'Стабильная (88%)',
+      fairUSD,
+      fairBYN,
+      minUSD: Math.round(fairUSD * 0.93),
+      maxUSD: Math.round(fairUSD * 1.07),
+      daysToSell: Math.max(7, Math.round(comps.length > 4 ? 12 : 20)),
+      liquidityScore: `По ${result.count} объявлениям в ленте`,
     };
-  }, [selectedMake, selectedYear, mileage, condition]);
+  }, [listings, selectedMake, selectedYear]);
 
   const car1Data = EXTENDED_CAR_CATALOG.find((c) => c.make.toLowerCase() === slot1Ad.make.toLowerCase()) || EXTENDED_CAR_CATALOG[0];
   const car2Data = EXTENDED_CAR_CATALOG.find((c) => c.make.toLowerCase() === slot2Ad.make.toLowerCase()) || EXTENDED_CAR_CATALOG[1];
@@ -1195,7 +1197,7 @@ export const AutoAnalyticsModal = ({
         isOpen={pickerSlot !== null}
         onClose={() => setPickerSlot(null)}
         slotNumber={pickerSlot || 1}
-        allListings={LIVE_CAR_LISTINGS}
+        allListings={listings}
         currentSelectedCarId={pickerSlot === 1 ? compSlot1 : compSlot2}
         onSelectCar={(selectedCar) => {
           if (pickerSlot === 1) {

@@ -1,8 +1,8 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { 
   Search, Heart, CheckCircle2, Sparkles, 
   MapPin, Gauge, Fuel, Calendar, Scale, ShieldCheck, Activity,
-  Bookmark, Car, Phone, RotateCcw, SlidersHorizontal, Award
+  Bookmark, Car, Phone, RotateCcw, SlidersHorizontal, Award, MessageCircle
 } from 'lucide-react';
 import { BoomerangVideoBg } from './components/BoomerangVideoBg';
 import { DemoModal } from './components/DemoModal';
@@ -16,6 +16,35 @@ import type { DeferredPurchaseCar } from './components/GarageTracker';
 
 import { LIVE_CAR_LISTINGS } from './data/carListings';
 import type { CarListing } from './data/carListings';
+import { AuthModal } from './components/AuthModal';
+import { ChatModal } from './components/ChatModal';
+import { AdminPanel } from './components/AdminPanel';
+import { useAuth } from './auth/AuthProvider';
+import { shouldResumeChatAfterSignIn } from './lib/autora/chatSession';
+import { chatStartCopy, startChatGate } from './lib/autora/chatStart';
+import { listenRemoteListings, writeUserListing } from './lib/autora/chatStore';
+import { mergeCatalog } from './lib/autora/remoteListing';
+import { isFirebaseConfigured } from './lib/autora/firebase';
+import { uploadListingPhoto } from './lib/autora/photoStore';
+import { listenFxRate } from './lib/autora/serverCalls';
+import {
+  listenUserDocs,
+  removeDeferred,
+  removeFavorite,
+  upsertDeferred,
+  upsertFavorite,
+  type DeferredDoc,
+  type FavoriteDoc,
+} from './lib/autora/userStore';
+import { setUsdToBynRate } from './utils/currency';
+
+function hydrateListing(car: CarListing): CarListing {
+  return {
+    ...car,
+    sellerId: car.sellerId || `legacy-${car.id}`,
+    sellerName: car.sellerName || 'Продавец',
+  };
+}
 
 const MAKE_MODELS_MAP: Record<string, string[]> = {
   'all': ['Все модели'],
@@ -42,6 +71,11 @@ const TICKER_ITEMS = [
 ];
 
 export function App() {
+  const { user, isAdmin, configured, signOut } = useAuth();
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [isChatOpen, setIsChatOpen] = useState(false);
+  const [isAdminOpen, setIsAdminOpen] = useState(false);
+  const [chatListing, setChatListing] = useState<CarListing | null>(null);
   const [isDemoModalOpen, setIsDemoModalOpen] = useState(false);
   const [isPostAdModalOpen, setIsPostAdModalOpen] = useState(false);
   const [isAnalyticsModalOpen, setIsAnalyticsModalOpen] = useState(false);
@@ -53,15 +87,17 @@ export function App() {
   const [userCustomListings, setUserCustomListings] = useState<CarListing[]>(() => {
     try {
       const saved = localStorage.getItem('coolav_user_listings');
-      return saved ? JSON.parse(saved) : [];
+      return saved ? (JSON.parse(saved) as CarListing[]).map(hydrateListing) : [];
     } catch {
       return [];
     }
   });
 
-  const CAR_LISTINGS = useMemo(() => {
-    return [...userCustomListings, ...LIVE_CAR_LISTINGS];
-  }, [userCustomListings]);
+  const [remoteListings, setRemoteListings] = useState<CarListing[]>([]);
+  const CAR_LISTINGS = useMemo(
+    () => mergeCatalog({ posted: userCustomListings, remote: remoteListings, live: LIVE_CAR_LISTINGS }),
+    [remoteListings, userCustomListings],
+  );
   
   // Toast Alert Notification
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -82,17 +118,8 @@ export function App() {
   const [activeCategoryTab, setActiveCategoryTab] = useState<'all' | 'bargain' | 'ev' | 'europe' | 'warranty' | 'premium'>('all');
   
   // Favorites & Deferred in Garage
-  const [favorites, setFavorites] = useState<string[]>(['list-1', 'list-2']);
-  const [deferredList, setDeferredList] = useState<string[]>(() => {
-    const saved = localStorage.getItem('coolav_deferred_cars');
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        return parsed.map((item: any) => item.id.replace('def-', 'list-'));
-      } catch (e) {}
-    }
-    return ['list-1', 'list-2', 'list-4'];
-  });
+  const [favorites, setFavorites] = useState<string[]>([]);
+  const [deferredList, setDeferredList] = useState<string[]>([]);
 
   // On-page Live Comparison Tool state (Using LIVE catalog listings)
   const [compSlot1, setCompSlot1] = useState('list-1');
@@ -126,9 +153,11 @@ export function App() {
   const toggleFavorite = (id: string) => {
     if (favorites.includes(id)) {
       setFavorites(favorites.filter(f => f !== id));
+      if (user && configured) void removeFavorite(user.uid, id);
       showToast('Авто удалено из Избранного');
     } else {
       setFavorites([...favorites, id]);
+      if (user && configured) void upsertFavorite(user.uid, id);
       showToast('❤️ Автомобиль добавлен в Избранное!');
     }
   };
@@ -144,6 +173,7 @@ export function App() {
       setDeferredList(updatedList);
       currentSaved = currentSaved.filter(c => c.id !== `def-${car.id}` && c.title !== car.title);
       localStorage.setItem('coolav_deferred_cars', JSON.stringify(currentSaved));
+      if (user && configured) void removeDeferred(`def-${car.id}`);
       showToast(`Удалено из Отложенных покупок: ${car.title}`);
     } else {
       const updatedList = [...deferredList, car.id];
@@ -174,6 +204,15 @@ export function App() {
 
       currentSaved = [newDeferredItem, ...currentSaved.filter(c => c.title !== car.title)];
       localStorage.setItem('coolav_deferred_cars', JSON.stringify(currentSaved));
+      if (user && configured) {
+        void upsertDeferred({
+          id: `def-${car.id}`,
+          userId: user.uid,
+          listingId: car.id,
+          note: newDeferredItem.userNote,
+          targetPriceUSD: newDeferredItem.targetPriceUSD,
+        });
+      }
       showToast(`🚗 «${car.title}» добавлен в Отложенные покупки (Мой Гараж)!`);
     }
   };
@@ -184,11 +223,53 @@ export function App() {
   };
 
   // Handle new listing published by user
+  const openChatFor = (car: CarListing) => {
+    const gate = startChatGate({ viewerId: user?.uid ?? null, sellerId: car.sellerId });
+    if (!gate.ok) {
+      if (gate.error === 'needAuth') {
+        setChatListing(car);
+        setIsAuthModalOpen(true);
+        showToast(chatStartCopy.needAuth);
+        return;
+      }
+      showToast(chatStartCopy[gate.error]);
+      return;
+    }
+    setChatListing(car);
+    setIsChatOpen(true);
+  };
+
   const handleListingCreated = (newCar: CarListing) => {
-    const updated = [newCar, ...userCustomListings];
+    const stamped = hydrateListing({
+      ...newCar,
+      sellerId: user?.uid || `local-${newCar.id}`,
+      sellerName: user?.name || newCar.sellerName || 'Продавец',
+    });
+    const updated = [stamped, ...userCustomListings];
     setUserCustomListings(updated);
     localStorage.setItem('coolav_user_listings', JSON.stringify(updated));
-    showToast(`🎉 Объявление «${newCar.title}» ($${newCar.priceUSD.toLocaleString()}) опубликовано на CoolAV.by!`);
+    if (user && configured) {
+      const publish = async () => {
+        let ready = stamped;
+        if (ready.image.startsWith('data:')) {
+          try {
+            const url = await uploadListingPhoto({
+              uid: user.uid,
+              listingId: ready.id,
+              dataUrl: ready.image,
+            });
+            ready = { ...ready, image: url };
+          } catch {
+            // Keep local preview if Storage is not enabled yet.
+          }
+        }
+        await writeUserListing(ready);
+      };
+      publish().catch(() => {
+        showToast('Объявление на сайте есть, в Autora Firestore не записалось');
+      });
+    }
+    showToast(`🎉 Объявление «${stamped.title}» ($${stamped.priceUSD.toLocaleString()}) опубликовано на CoolAV.by!`);
 
     setTimeout(() => {
       const catalogElem = document.getElementById('catalog');
@@ -196,6 +277,78 @@ export function App() {
         catalogElem.scrollIntoView({ behavior: 'smooth' });
       }
     }, 200);
+  };
+
+  useEffect(() => {
+    if (!configured || !isFirebaseConfigured()) return undefined;
+    return listenRemoteListings(setRemoteListings, () => {
+      // Catalog stays local if Firestore is unreachable.
+    });
+  }, [configured]);
+
+  useEffect(() => {
+    if (!configured || !isFirebaseConfigured()) return undefined;
+    return listenFxRate((rate) => {
+      if (rate?.usdBYN) setUsdToBynRate(rate.usdBYN);
+    }, () => undefined);
+  }, [configured]);
+
+  useEffect(() => {
+    if (!user || !configured) {
+      setFavorites([]);
+      setDeferredList([]);
+      return undefined;
+    }
+    const stopFav = listenUserDocs<FavoriteDoc>('autora_favorites', user.uid, (rows) => {
+      setFavorites(rows.map((row) => row.listingId));
+    }, () => undefined);
+    const stopDef = listenUserDocs<DeferredDoc>('autora_deferred', user.uid, (rows) => {
+      setDeferredList(rows.map((row) => row.listingId));
+    }, () => undefined);
+    return () => {
+      stopFav();
+      stopDef();
+    };
+  }, [configured, user]);
+
+  useEffect(() => {
+    const openFromHash = () => {
+      const match = window.location.hash.match(/^#ad\/(.+)$/);
+      if (!match) return;
+      const car = CAR_LISTINGS.find((item) => item.id === match[1]);
+      if (car) setSelectedCarForDetail(car);
+    };
+    openFromHash();
+    window.addEventListener('hashchange', openFromHash);
+    return () => window.removeEventListener('hashchange', openFromHash);
+  }, [CAR_LISTINGS]);
+
+  useEffect(() => {
+    if (
+      !shouldResumeChatAfterSignIn({
+        signedIn: Boolean(user),
+        hasPendingListing: Boolean(chatListing),
+        chatAlreadyOpen: isChatOpen,
+      })
+    ) {
+      return;
+    }
+    const gate = startChatGate({ viewerId: user!.uid, sellerId: chatListing!.sellerId });
+    if (gate.ok) setIsChatOpen(true);
+  }, [user, chatListing, isChatOpen]);
+
+  const closeChat = () => {
+    setIsChatOpen(false);
+    setChatListing(null);
+  };
+
+  const openInbox = () => {
+    setChatListing(null);
+    setIsChatOpen(true);
+  };
+
+  const handleAuthClosed = () => {
+    setIsAuthModalOpen(false);
   };
 
   // Reset all filters
@@ -370,6 +523,39 @@ export function App() {
 
           {/* Right Action Button: Clean White Pill */}
           <div className="flex items-center gap-2 shrink-0">
+            {user && (
+              <button
+                type="button"
+                onClick={openInbox}
+                className="hidden sm:flex px-3 py-2 rounded-full text-xs font-semibold text-white/90 hover:bg-white/10 items-center gap-1.5"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>Чаты</span>
+              </button>
+            )}
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => setIsAdminOpen(true)}
+                className="hidden sm:flex px-3 py-2 rounded-full text-xs font-semibold text-amber-200 hover:bg-white/10"
+              >
+                Админ
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                if (user) {
+                  void signOut();
+                  showToast('Вы вышли');
+                  return;
+                }
+                setIsAuthModalOpen(true);
+              }}
+              className="hidden md:flex px-3 py-2 rounded-full text-xs font-semibold text-white/90 hover:bg-white/10"
+            >
+              {user ? user.name.split(' ')[0] : 'Войти'}
+            </button>
             <button
               onClick={() => setIsPostAdModalOpen(true)}
               className="px-4 py-2 bg-white hover:bg-gray-100 text-black text-xs sm:text-sm font-bold rounded-full shadow-lg transition-all flex items-center gap-1.5 active:scale-95 whitespace-nowrap"
@@ -920,6 +1106,16 @@ export function App() {
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
+                        openChatFor(car);
+                      }}
+                      className="flex-1 py-2.5 bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-semibold rounded-xl transition-colors text-center flex items-center justify-center gap-1.5"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>Написать</span>
+                    </button>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
                         setIsVinModalOpen(true);
                       }}
                       className="p-2.5 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-xl transition-colors"
@@ -953,6 +1149,7 @@ export function App() {
       <section id="garage" className="py-16 bg-[#F4F3F3]/90 border-y border-gray-200 px-4 sm:px-8 md:px-12">
         <div className="max-w-6xl mx-auto">
           <GarageTracker 
+            signedIn={Boolean(user)}
             onOpenVinModal={() => setIsVinModalOpen(true)}
             onOpenComparison={() => openAnalytics('comparison')}
             onContactSeller={(phone, title) => showToast(`Связь по авто «${title}»: ${phone}`)}
@@ -1357,7 +1554,7 @@ export function App() {
               </div>
 
               <button
-                onClick={() => setIsDemoModalOpen(true)}
+                onClick={() => openAnalytics('valuation')}
                 className="mt-6 w-full py-3 bg-[#191919] hover:bg-black text-white text-xs sm:text-sm font-semibold rounded-xl transition-all shadow-md active:scale-95"
               >
                 Разместить объявление по этой цене
@@ -1425,6 +1622,24 @@ export function App() {
         }}
         onOpenVinCheck={() => setIsVinModalOpen(true)}
         onShowToast={showToast}
+        onStartChat={openChatFor}
+      />
+
+      <AuthModal
+        isOpen={isAuthModalOpen}
+        onClose={handleAuthClosed}
+      />
+
+      <ChatModal
+        isOpen={isChatOpen}
+        listing={chatListing}
+        listings={CAR_LISTINGS}
+        onClose={closeChat}
+      />
+
+      <AdminPanel
+        isOpen={isAdminOpen}
+        onClose={() => setIsAdminOpen(false)}
       />
 
       <PostAdModal
@@ -1442,6 +1657,7 @@ export function App() {
         isOpen={isAnalyticsModalOpen}
         onClose={() => setIsAnalyticsModalOpen(false)}
         initialTab={analyticsTab}
+        listings={CAR_LISTINGS}
       />
 
       <VinCheckModal

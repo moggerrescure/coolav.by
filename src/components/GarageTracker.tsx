@@ -167,6 +167,7 @@ interface GarageTrackerProps {
   onOpenComparison?: () => void;
   onContactSeller?: (phone: string, carTitle: string) => void;
   onOpenCarDetail?: (car: CarListing) => void;
+  signedIn?: boolean;
 }
 
 export const GarageTracker: React.FC<GarageTrackerProps> = ({
@@ -174,6 +175,7 @@ export const GarageTracker: React.FC<GarageTrackerProps> = ({
   onOpenComparison,
   onContactSeller,
   onOpenCarDetail,
+  signedIn = false,
 }) => {
   // Tabs: 'deferred' (Отложенные покупки) or 'owned' (Мой автопарк)
   const [activeGarageTab, setActiveGarageTab] = useState<'deferred' | 'owned'>('deferred');
@@ -181,12 +183,12 @@ export const GarageTracker: React.FC<GarageTrackerProps> = ({
   // Stored state with local storage fallback
   const [ownedCars, setOwnedCars] = useState<GarageCar[]>(() => {
     const saved = localStorage.getItem('coolav_owned_cars');
-    return saved ? JSON.parse(saved) : INITIAL_OWNED_GARAGE;
+    return saved ? JSON.parse(saved) : (signedIn ? [] : INITIAL_OWNED_GARAGE);
   });
 
   const [deferredCars, setDeferredCars] = useState<DeferredPurchaseCar[]>(() => {
     const saved = localStorage.getItem('coolav_deferred_cars');
-    return saved ? JSON.parse(saved) : INITIAL_DEFERRED_PURCHASES;
+    return saved ? JSON.parse(saved) : (signedIn ? [] : INITIAL_DEFERRED_PURCHASES);
   });
 
   // Sync to localStorage
@@ -241,6 +243,8 @@ export const GarageTracker: React.FC<GarageTrackerProps> = ({
     historyCheck: true,
     category: 'warranty',
     sellerPhone: '+375 (29) 777-88-99',
+    sellerId: `garage-${gar.id}`,
+    sellerName: 'Мой автопарк',
   });
 
   const convertDeferredToListing = (def: DeferredPurchaseCar): CarListing => ({
@@ -267,6 +271,8 @@ export const GarageTracker: React.FC<GarageTrackerProps> = ({
     historyCheck: true,
     category: 'bargain',
     sellerPhone: def.sellerPhone,
+    sellerId: `legacy-${def.id}`,
+    sellerName: 'Продавец',
   });
 
   // Add owned car
@@ -326,6 +332,11 @@ export const GarageTracker: React.FC<GarageTrackerProps> = ({
 
   return (
     <div className="space-y-6 animate-fadeIn">
+      {!signedIn && (
+        <p className="text-sm text-amber-900 bg-amber-50 border border-amber-100 rounded-2xl px-4 py-3">
+          Войдите — гараж и отложенные сохранятся в Firestore и появятся на телефоне.
+        </p>
+      )}
       
       {/* SECTION HEADER & TABS */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gray-200/80 pb-4">

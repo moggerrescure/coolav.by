@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react';
 import { ShieldCheck, CheckCircle2, Gauge, History, Car } from 'lucide-react';
+import { checkVin } from '../lib/autora/serverCalls';
+import { isFirebaseConfigured } from '../lib/autora/firebase';
 
 interface VinCheckModalProps {
   isOpen: boolean;
@@ -14,7 +16,8 @@ export const VinCheckModal = ({
 }: VinCheckModalProps) => {
   const [vinInput, setVinInput] = useState(initialVin);
   const [isSearching, setIsSearching] = useState(false);
-  const [reportReady, setReportReady] = useState(true);
+  const [reportReady, setReportReady] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
 
   // Body scroll lock & Escape key listener
   useEffect(() => {
@@ -39,14 +42,25 @@ export const VinCheckModal = ({
 
   if (!isOpen) return null;
 
-  const handleSearch = (e: React.FormEvent) => {
+  const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!vinInput || vinInput.length < 5) return;
+    if (!vinInput || vinInput.length !== 17) return;
     setIsSearching(true);
-    setTimeout(() => {
+    setReportReady(false);
+    setUnavailable(false);
+    try {
+      if (!isFirebaseConfigured()) {
+        setUnavailable(true);
+        return;
+      }
+      const result = await checkVin(vinInput);
+      setUnavailable(!result.ok);
+      setReportReady(false);
+    } catch {
+      setUnavailable(true);
+    } finally {
       setIsSearching(false);
-      setReportReady(true);
-    }, 600);
+    }
   };
 
   const sampleVins = [
@@ -135,6 +149,11 @@ export const VinCheckModal = ({
 
         {/* Report Content */}
         <div className="p-6 overflow-y-auto space-y-6 flex-1 text-[#191919]">
+          {unavailable && (
+            <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-sm text-amber-950">
+              Официальная проверка VIN пока недоступна. Мы не показываем фейковые «0 ДТП» и «проверено ГАИ».
+            </div>
+          )}
           {reportReady && (
             <div className="space-y-6 animate-fadeIn">
               {/* Vehicle Title Strip */}
